@@ -43,7 +43,7 @@ class LocationManagerDelegate: NSObject, @preconcurrency CLLocationManagerDelega
 
         self.locationManager.distanceFilter = KeyValueStore.getDouble(key: KeyValueStore.orgDistanceFilter)
 //        logger.infoLocationTracking(message: "TEST: \(self.locationManager.distanceFilter) \(self.locationManager.desiredAccuracy)")
-        self.locationManager.allowsBackgroundLocationUpdates = CLLocationManager.authorizationStatus() == .authorizedAlways
+        self.locationManager.allowsBackgroundLocationUpdates = LocationManagerDelegate.authorizationStatus(of: locationManager) == .authorizedAlways
         self.locationManager.showsBackgroundLocationIndicator = false
         self.locationManager.pausesLocationUpdatesAutomatically = false
         logger.infoLocationTracking(message: "------- Location Manager Delegate initialized ------------")
@@ -53,7 +53,7 @@ class LocationManagerDelegate: NSObject, @preconcurrency CLLocationManagerDelega
     public func startMonitoringLocation() {
         logger.debugLocationTracking(message: "startMonitoringLocation() method called")
 
-        let status = CLLocationManager.authorizationStatus()
+        let status = LocationManagerDelegate.authorizationStatus(of: locationManager)
         let timesPrompted = KeyValueStore.getInt(key: KeyValueStore.howManyTimesPrompted)
 
         // Already fully authorized
@@ -107,7 +107,18 @@ class LocationManagerDelegate: NSObject, @preconcurrency CLLocationManagerDelega
     
         
         // MARK: - Helpers
-        
+
+        // The class-level CLLocationManager.authorizationStatus() is deprecated since iOS 14;
+        // the per-manager property reports the same app-wide status.
+        static func authorizationStatus(of manager: CLLocationManager) -> CLAuthorizationStatus {
+            if #available(iOS 14.0, *) {
+                return manager.authorizationStatus
+            }
+            // iOS 13 only. Called through a protocol so the deprecated API doesn't warn on
+            // toolchains whose minimum deployment target is already past iOS 14.
+            return (CLLocationManager.self as LegacyAuthorizationStatusProviding.Type).authorizationStatus()
+        }
+
         private func startUpdating() {
             locationManager.startUpdatingLocation()
             locationManager.startMonitoringSignificantLocationChanges()
@@ -212,7 +223,7 @@ class LocationManagerDelegate: NSObject, @preconcurrency CLLocationManagerDelega
             
             HttpClientApi.instance().makeAPICall(url: url, params:paramsData, method: .POST, success: { (data, response, error) in
             }, failure: { (_, response, _) in
-                NudgeGeo.logger.infoLocationTracking(message: "actionsByLocationAndDatetime failure \(response?.statusCode)")
+                NudgeGeo.logger.infoLocationTracking(message: "actionsByLocationAndDatetime failure \(String(describing: response?.statusCode))")
             })
         }
     }
@@ -228,6 +239,12 @@ class LocationManagerDelegate: NSObject, @preconcurrency CLLocationManagerDelega
     
 
 }
+
+private protocol LegacyAuthorizationStatusProviding {
+    static func authorizationStatus() -> CLAuthorizationStatus
+}
+
+extension CLLocationManager: LegacyAuthorizationStatusProviding {}
 
 func checkIfLocationServicesEnabled() -> Bool {
     

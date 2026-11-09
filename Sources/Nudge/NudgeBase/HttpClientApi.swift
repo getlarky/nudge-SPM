@@ -150,5 +150,3 @@ open class HttpClientApi: NSObject, @unchecked Sendable{
 
 
 extension HTTPURLResponse: @unchecked Sendable {}
-
-extension NSError: @unchecked Sendable {}

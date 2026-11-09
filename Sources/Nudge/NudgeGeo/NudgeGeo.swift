@@ -8,7 +8,7 @@ import os.log
 private let fileName = "NudgeGeo.swift"
 
 @objc(NudgeGeo)
-public class NudgeGeo : NudgeBase {
+public class NudgeGeo : NudgeBase, @unchecked Sendable {
 //    var logger = CustomLog()
     
     @objc public init(options: Dictionary<String,Any> = [:], callback: (()->Void)? = nil) {
@@ -47,13 +47,13 @@ public class NudgeGeo : NudgeBase {
         
 //        self.checkIfEnabled(showLocationDialog: showLocationDialog, enabled: enabled, callback: callback)
         NudgeGeo.checkIfEnabledUpdated(isEnabled: enabled)
-        print("location Current stored: \(KeyValueStore.getString(key: KeyValueStore.locationPermission))")
+        print("location Current stored: \(String(describing: KeyValueStore.getString(key: KeyValueStore.locationPermission)))")
         let currentLocationPermission = NudgeGeo.getLocationPermissionStatus()
         print("location Current active: \(currentLocationPermission)")
         if KeyValueStore.getString(key: KeyValueStore.locationPermission) != currentLocationPermission {
             KeyValueStore.putString(key: KeyValueStore.locationPermission, value: currentLocationPermission)
         }
-        print("location After: \(KeyValueStore.getString(key: KeyValueStore.locationPermission))")
+        print("location After: \(String(describing: KeyValueStore.getString(key: KeyValueStore.locationPermission)))")
         
         let userId = KeyValueStore.getString(key: KeyValueStore.userId)
         let deviceId = KeyValueStore.getString(key: KeyValueStore.deviceId)
@@ -81,7 +81,7 @@ public class NudgeGeo : NudgeBase {
                 let nudgeVersion = NudgeSDK.NudgeVersion(rawValue: nudgeVersionValue ?? "nudgeGeo")
                 
                 let locationPermissionStatus = KeyValueStore.getString(key: KeyValueStore.locationPermission)
-                print("location: \(locationPermissionStatus)")
+                print("location: \(String(describing: locationPermissionStatus))")
                 if ((nudgeVersion == NudgeVersionBridge.nudgeLegacy) || locationPermissionStatus == "Always"){
                     self.registerForLocationServices(callback: callback)
                 }
@@ -95,7 +95,7 @@ public class NudgeGeo : NudgeBase {
     @objc public class func getLocationPermissionStatus() -> String {
         // Location Manager authoization status locked behind this switch mechanism and
         // has to be collected in this method
-        switch CLLocationManager.authorizationStatus() {
+        switch LocationManagerDelegate.authorizationStatus(of: CLLocationManager()) {
                         case .authorizedAlways, .authorizedWhenInUse:
                             return "Always"
                         case .restricted, .denied:
@@ -154,7 +154,7 @@ public class NudgeGeo : NudgeBase {
             NudgeBase.logger.debugNudgePermissions(message: "setNudgeLocationPermissions call successful")
             
         }, failure: { (_, response, _) in
-            NudgeBase.logger.errorNudgePermissions(message: "Nudge setNudgeLocationPermissions failed: \(response?.statusCode)")
+            NudgeBase.logger.errorNudgePermissions(message: "Nudge setNudgeLocationPermissions failed: \(String(describing: response?.statusCode))")
 
         })
     }

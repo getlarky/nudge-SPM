@@ -7,7 +7,7 @@
 
 import Foundation
 import os.log
-import UserNotifications
+@preconcurrency import UserNotifications
 import UIKit
 
 private let fileName = "Nudge.swift"
@@ -226,7 +226,7 @@ private let fileName = "Nudge.swift"
         
         let deviceId = KeyValueStore.getString(key: KeyValueStore.deviceId)
         
-        if (token != nil && deviceId != nil){
+        if (deviceId != nil){
             NudgeBase.registerToken(deviceId: deviceId, token: token, bundleId: NudgeBase.bundleId, success: {() in
                 KeyValueStore.putString(key: KeyValueStore.APNtoken, value: token)
             DispatchQueue.main.async {
@@ -279,9 +279,13 @@ private let fileName = "Nudge.swift"
         }
     }
 
-    private static var cachedAssociatedDomains: [String]?
+    // isAssociatedDomainLink is public and callable from any thread, so the cache is lock-guarded.
+    private static let associatedDomainsLock = NSLock()
+    nonisolated(unsafe) private static var cachedAssociatedDomains: [String]?
 
     private static func associatedDomains() -> [String] {
+        associatedDomainsLock.lock()
+        defer { associatedDomainsLock.unlock() }
         if let cached = cachedAssociatedDomains { return cached }
         let domains = loadAssociatedDomainsFromExecutable()
         cachedAssociatedDomains = domains
@@ -319,28 +323,32 @@ private let fileName = "Nudge.swift"
     private static func redirectToUrl(messageUrl: String) {
         guard let url = URL(string: messageUrl) else { return }
 
-        func attemptOpen() {
-            // Not this app's own domain — let iOS resolve it normally: another
-            // installed app registered for this universal link, or Safari.
-            UIApplication.shared.open(url, options: [.universalLinksOnly: true]) { success in
-                if !success {
-                    // Not a universal link, open normally (Safari)
-                    UIApplication.shared.open(url, options: [:], completionHandler: nil)
-                }
-            }
-        }
-
         if UIApplication.shared.applicationState == .active {
-            attemptOpen()
+            openPreferringUniversalLink(url)
         } else {
             // One-shot: remove the observer as soon as it fires, otherwise every
             // future foregrounding of the app would re-open the same stale link.
-            var token: NSObjectProtocol?
-            token = NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in
-                if let token = token {
-                    NotificationCenter.default.removeObserver(token)
+            let observer = ObserverBox()
+            observer.token = NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in
+                MainActor.assumeIsolated {
+                    if let token = observer.token {
+                        NotificationCenter.default.removeObserver(token)
+                    }
+                    observer.token = nil
+                    openPreferringUniversalLink(url)
                 }
-                attemptOpen()
+            }
+        }
+    }
+
+    @MainActor
+    private static func openPreferringUniversalLink(_ url: URL) {
+        // Not this app's own domain — let iOS resolve it normally: another
+        // installed app registered for this universal link, or Safari.
+        UIApplication.shared.open(url, options: [.universalLinksOnly: true]) { success in
+            if !success {
+                // Not a universal link, open normally (Safari)
+                UIApplication.shared.open(url, options: [:], completionHandler: nil)
             }
         }
     }
@@ -362,12 +370,17 @@ private let fileName = "Nudge.swift"
     @objc public static func handleRichPushNotification(request: UNNotificationRequest,
     contentHandler: @escaping (UNNotificationContent) -> Void
     ) {
-        guard let bestAttemptContent = (request.content.mutableCopy() as? UNMutableNotificationContent) else {
+        guard let mutableContent = (request.content.mutableCopy() as? UNMutableNotificationContent) else {
             contentHandler(request.content)
             return
         }
-        
-        let fallback = DispatchWorkItem {
+
+        // Shared by the timeout fallback and the download callback below; same handoff as
+        // before, just declared to the compiler since these UserNotifications types aren't Sendable.
+        nonisolated(unsafe) let contentHandler = contentHandler
+        nonisolated(unsafe) let bestAttemptContent = mutableContent
+
+        nonisolated(unsafe) let fallback = DispatchWorkItem {
             NSLog("Extension has timed out")
             contentHandler(bestAttemptContent)
         }
@@ -435,6 +448,11 @@ private let fileName = "Nudge.swift"
     public static let nudgeBase = NudgeSDK.NudgeVersion.nudgeStandard
     public static let nudgeGeo = NudgeSDK.NudgeVersion.nudgeGeo
     public static let nudgeLegacy = NudgeSDK.NudgeVersion.nudgeLegacy
+}
+
+// Holds a one-shot NotificationCenter observer token; only touched on the main queue.
+private final class ObserverBox: @unchecked Sendable {
+    var token: NSObjectProtocol?
 }
 
 public typealias Nudge = NudgeSDK

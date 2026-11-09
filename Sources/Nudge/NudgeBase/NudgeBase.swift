@@ -13,7 +13,10 @@ private let fileName = "NudgeBase.swift"
 
 // Mutated only while holding NudgeBase.backgroundTaskQueue, so @unchecked Sendable is safe here.
 private final class BackgroundTaskBox: @unchecked Sendable {
+    var application: UIApplication?
     var identifier: UIBackgroundTaskIdentifier = .invalid
+    // Set once the tracking request completes, so a begin that reaches the main thread late is skipped.
+    var finished = false
 }
 
 @objc(NudgeBase)
@@ -132,10 +135,10 @@ open class NudgeBase : NSObject, @unchecked Sendable {
                 print(res)
                 NudgeBase.logger.infoNudgePermissions(message: "Nudge setEnabled successful: \(res)")
             } catch {
-                NudgeBase.logger.errorNudgePermissions(message: "Nudge setEnabled failed: \(response?.statusCode)")
+                NudgeBase.logger.errorNudgePermissions(message: "Nudge setEnabled failed: \(String(describing: response?.statusCode))")
             }
         }, failure: { (data, response, error) in
-            NudgeBase.logger.errorNudgePermissions(message: "Nudge setEnabled failed: \(response?.statusCode)")
+            NudgeBase.logger.errorNudgePermissions(message: "Nudge setEnabled failed: \(String(describing: response?.statusCode))")
         })
     }
     
@@ -218,7 +221,7 @@ open class NudgeBase : NSObject, @unchecked Sendable {
                     let data = data,
                     let responseJson = try JSONSerialization.jsonObject(with: data) as? NSDictionary
                 else {
-                    NudgeBase.logger.errorNudgeInit(message: "Nudge initializeNudge parse failed: \(response?.statusCode)")
+                    NudgeBase.logger.errorNudgeInit(message: "Nudge initializeNudge parse failed: \(String(describing: response?.statusCode))")
                     return
                 }
                 guard
@@ -227,7 +230,7 @@ open class NudgeBase : NSObject, @unchecked Sendable {
                     let organizationId = responseJson[Constants.Core.GetData.organizationId] as? String,
                     let libraryConfig = responseJson[Constants.Core.GetData.libraryConfig] as? [[String: Any]]
                 else {
-                    NudgeBase.logger.errorNudgeInit(message: "Nudge initializeNudge missing fields: \(response?.statusCode)")
+                    NudgeBase.logger.errorNudgeInit(message: "Nudge initializeNudge missing fields: \(String(describing: response?.statusCode))")
                     return
                 }
                 
@@ -309,10 +312,10 @@ open class NudgeBase : NSObject, @unchecked Sendable {
         HttpClientApi.instance().makeAPICall(url: url, params:postDataParams, method: .POST,
                                              success: { (_, response, _) in
             success()
-            logger.infoNudgeInit(message: "Nudge registerToken: \(response?.statusCode)")
+            logger.infoNudgeInit(message: "Nudge registerToken: \(String(describing: response?.statusCode))")
         }, failure: { (_, response, error) in
-            logger.errorNudgeInit(message: "Nudge registerToken Error: \(response?.statusCode)")
-            logger.debugNudgeInit(message: "Nudge registerToken Error Description: \(error?.localizedDescription)")
+            logger.errorNudgeInit(message: "Nudge registerToken Error: \(String(describing: response?.statusCode))")
+            logger.debugNudgeInit(message: "Nudge registerToken Error Description: \(String(describing: error?.localizedDescription))")
         })
     }
 
@@ -357,11 +360,11 @@ open class NudgeBase : NSObject, @unchecked Sendable {
         HttpClientApi.instance().makeAPICall(url: url, params:postDataParams, method: .POST,
                                              success: { (data, response, error) in
             
-            NudgeBase.logger.infoNudgeInit(message: "Nudge setFederationId successful: \(response?.statusCode)")
+            NudgeBase.logger.infoNudgeInit(message: "Nudge setFederationId successful: \(String(describing: response?.statusCode))")
             
             print("setFederationId call successful")
         }, failure: { (_, response, error) in
-            NudgeBase.logger.errorNudgeInit(message: "Nudge setFederationId Error: \(response?.statusCode)")
+            NudgeBase.logger.errorNudgeInit(message: "Nudge setFederationId Error: \(String(describing: response?.statusCode))")
             NudgeBase.logger.debugNudgeInit(message: "Nudge setFederationId Description: \(error.debugDescription)")
             
         })
@@ -401,19 +404,19 @@ open class NudgeBase : NSObject, @unchecked Sendable {
                 let responseJson = try JSONSerialization.jsonObject(with: data) as? NSDictionary,
                    let res = responseJson[Constants.Core.GetData.notifications] as? String {
                     print("setNudgeEnabled call successful: " + res)
-                    NudgeBase.logger.infoNudgePermissions(message: "Nudge setEnabled successful: \(response?.statusCode)")
+                    NudgeBase.logger.infoNudgePermissions(message: "Nudge setEnabled successful: \(String(describing: response?.statusCode))")
                     success(res == Constants.Core.PostData.enable)
                 } else {
-                    NudgeBase.logger.errorNudgePermissions(message: "Nudge setEnabled Parse Error: \(response?.statusCode)")
+                    NudgeBase.logger.errorNudgePermissions(message: "Nudge setEnabled Parse Error: \(String(describing: response?.statusCode))")
                 }
             } catch {
-                NudgeBase.logger.errorNudgePermissions(message: "Nudge setEnabled Catch Error: \(response?.statusCode)")
+                NudgeBase.logger.errorNudgePermissions(message: "Nudge setEnabled Catch Error: \(String(describing: response?.statusCode))")
                 
             }
             
             
         }, failure: { (_, response, _) in
-            NudgeBase.logger.errorNudgePermissions(message: "Nudge setEnabled Failure Error: \(response?.statusCode)")
+            NudgeBase.logger.errorNudgePermissions(message: "Nudge setEnabled Failure Error: \(String(describing: response?.statusCode))")
         })
     }
     
@@ -439,10 +442,10 @@ open class NudgeBase : NSObject, @unchecked Sendable {
                                              success: { (data, response, error) in
             
             print("setNudgePermissions call successful")
-            NudgeBase.logger.infoNudgePermissions(message: "Nudge setNotificationPermissions successful: \(response?.statusCode)")
+            NudgeBase.logger.infoNudgePermissions(message: "Nudge setNotificationPermissions successful: \(String(describing: response?.statusCode))")
             
         }, failure: { (data, response, error) in
-            NudgeBase.logger.errorNudgePermissions(message: "Nudge setNotificationPermissions Error: \(response?.statusCode)")
+            NudgeBase.logger.errorNudgePermissions(message: "Nudge setNotificationPermissions Error: \(String(describing: response?.statusCode))")
             
         })
     }
@@ -453,24 +456,51 @@ open class NudgeBase : NSObject, @unchecked Sendable {
     // beginBackgroundTask buys it a grace period to finish regardless of what the host app does.
     private static let backgroundTaskQueue = DispatchQueue(label: "com.larky.nudge.trackMessageEvent.backgroundTask")
 
-    public static func trackMessageEvent(endpointName: String, notificationPayload: [AnyHashable:Any]){
-        let backgroundTask = BackgroundTaskBox()
-        backgroundTask.identifier = UIApplication.shared.beginBackgroundTask(withName: "NudgeTrackMessageEvent") {
-            backgroundTaskQueue.sync {
-                if backgroundTask.identifier != .invalid {
-                    UIApplication.shared.endBackgroundTask(backgroundTask.identifier)
-                    backgroundTask.identifier = .invalid
-                }
-            }
+    @MainActor
+    private static func beginTrackingBackgroundTask(_ backgroundTask: BackgroundTaskBox) {
+        guard !backgroundTaskQueue.sync(execute: { backgroundTask.finished }) else { return }
+
+        // Begun outside the queue: iOS may run the expiration handler immediately when no
+        // background time is left, and that handler takes the queue itself.
+        let application = UIApplication.shared
+        let identifier = application.beginBackgroundTask(withName: "NudgeTrackMessageEvent") {
+            endTrackingBackgroundTask(backgroundTask)
         }
 
-        func endBackgroundTaskIfNeeded() {
-            backgroundTaskQueue.sync {
-                if backgroundTask.identifier != .invalid {
-                    UIApplication.shared.endBackgroundTask(backgroundTask.identifier)
-                    backgroundTask.identifier = .invalid
+        backgroundTaskQueue.sync {
+            backgroundTask.application = application
+            if backgroundTask.finished {
+                // The request completed (or the task expired) while it was being begun.
+                if identifier != .invalid {
+                    application.endBackgroundTask(identifier)
                 }
+            } else {
+                backgroundTask.identifier = identifier
             }
+        }
+    }
+
+    // beginBackgroundTask/endBackgroundTask are safe off the main thread; only looking up
+    // UIApplication.shared is main-actor-only, so the instance is kept from the begin call.
+    private static func endTrackingBackgroundTask(_ backgroundTask: BackgroundTaskBox) {
+        backgroundTaskQueue.sync {
+            backgroundTask.finished = true
+            if backgroundTask.identifier != .invalid, let application = backgroundTask.application {
+                application.endBackgroundTask(backgroundTask.identifier)
+                backgroundTask.identifier = .invalid
+            }
+        }
+    }
+
+    public static func trackMessageEvent(endpointName: String, notificationPayload: [AnyHashable:Any]){
+        let backgroundTask = BackgroundTaskBox()
+        // Main-thread callers (e.g. tappedNotification) begin synchronously, as before. receivedPush
+        // is often called from a background queue; there the begin hops to main while the request
+        // below goes out immediately.
+        if Thread.isMainThread {
+            MainActor.assumeIsolated { beginTrackingBackgroundTask(backgroundTask) }
+        } else {
+            DispatchQueue.main.async { beginTrackingBackgroundTask(backgroundTask) }
         }
 
         let userId = KeyValueStore.getString(key: KeyValueStore.userId)
@@ -505,11 +535,11 @@ open class NudgeBase : NSObject, @unchecked Sendable {
                                              success: { (data, response, error) in
 
             print("trackMessageData call successful")
-            endBackgroundTaskIfNeeded()
+            endTrackingBackgroundTask(backgroundTask)
 
         }, failure: { (data, response, error) in
-            NudgeBase.logger.errorNudgeMessaging(message: "trackMessageData failure \(response?.statusCode)")
-            endBackgroundTaskIfNeeded()
+            NudgeBase.logger.errorNudgeMessaging(message: "trackMessageData failure \(String(describing: response?.statusCode))")
+            endTrackingBackgroundTask(backgroundTask)
 
         })
     }
