@@ -19,6 +19,22 @@ private let fileName = "LocationManagerDelegate.swift"
 class LocationManagerDelegate: NSObject, @preconcurrency CLLocationManagerDelegate {
     private var locationManager = CLLocationManager()
     private final var MAXIMUM_UNCERTAINTY_FOR_USE = 100.0
+    // MOB-666: do not send ABLADs for fixes above this speed - reduces volume from highway driving
+    // without affecting walking/stationary detection, which sit well below this threshold. An
+    // invalid speed reading (-1, per CLLocation.speed docs) is never > this, so it can't be capped.
+    private final let SPEED_CAP_MPS = 9.0
+    // MOB-666: while the gate is skipping fixes, request best accuracy so the first fix after
+    // slowing down (or parking) is precise enough to pass MAXIMUM_UNCERTAINTY_FOR_USE. At the
+    // org default (kilometer), older single-band GPS iPhones often deliver only coarse Wi-Fi/cell
+    // fixes once stopped, so no ABLAD went out until the phone was moved. Restored to the org
+    // accuracy as soon as an ABLAD is sent, or after SPEED_GATE_ACCURACY_TIMEOUT without a fast fix.
+    private var accuracyRaisedForSpeedGate = false
+    // Parking within the distance filter of the last fast fix, or somewhere with poor signal, can
+    // mean no ABLAD until the phone next moves. Without this limit GPS would stay at best accuracy
+    // the whole time.
+    private final let SPEED_GATE_ACCURACY_TIMEOUT: TimeInterval = 180
+    // Set once the manager exists, so an opt-out can stop it without creating one.
+    @MainActor private(set) static var current: LocationManagerDelegate?
     public var locationCallback: (() -> Void)? = nil
     
     private final var desiredAccuracies = [
@@ -52,6 +68,15 @@ class LocationManagerDelegate: NSObject, @preconcurrency CLLocationManagerDelega
     @MainActor
     public func startMonitoringLocation() {
         logger.debugLocationTracking(message: "startMonitoringLocation() method called")
+        LocationManagerDelegate.current = self
+
+        // Also reached from didChangeAuthorization, so a permission change can't restart tracking
+        // for a user who has opted out.
+        guard KeyValueStore.getBoolean(key: KeyValueStore.isNudgeEnabled) else {
+            logger.infoLocationTracking(message: "Nudge is disabled, not starting location updates")
+            stopMonitorinLocation()
+            return
+        }
 
         let status = LocationManagerDelegate.authorizationStatus(of: locationManager)
         let timesPrompted = KeyValueStore.getInt(key: KeyValueStore.howManyTimesPrompted)
@@ -189,17 +214,40 @@ class LocationManagerDelegate: NSObject, @preconcurrency CLLocationManagerDelega
     public func stopMonitorinLocation(){
         self.locationManager.stopMonitoringSignificantLocationChanges()
         self.locationManager.stopUpdatingLocation()
+        restoreOrgAccuracy()
+    }
+
+    // Resumes after an opt-out is reversed. Unlike startMonitoringLocation() this never prompts.
+    func resumeIfAuthorized() {
+        let status = LocationManagerDelegate.authorizationStatus(of: locationManager)
+        guard status == .authorizedAlways || status == .authorizedWhenInUse else { return }
+        startUpdating()
+    }
+
+    @objc private func restoreOrgAccuracy() {
+        NSObject.cancelPreviousPerformRequests(withTarget: self, selector: #selector(restoreOrgAccuracy), object: nil)
+        guard accuracyRaisedForSpeedGate else { return }
+        accuracyRaisedForSpeedGate = false
+        locationManager.desiredAccuracy = desiredAccuracies[KeyValueStore.getInt(key: KeyValueStore.orgDesiredAccuracy)]
+        logger.debugLocationTracking(message: "Speed gate ended: restored org accuracy")
     }
     
     func locationManager(_ manager: CLLocationManager,  didUpdateLocations locations: [CLLocation]) {
         logger.debugLocationTracking(message:"------- Location Update ------------")
+        // Never send a location once the user has opted out.
+        guard KeyValueStore.getBoolean(key: KeyValueStore.isNudgeEnabled) else {
+            logger.infoLocationTracking(message: "Nudge is disabled, stopping location updates")
+            stopMonitorinLocation()
+            return
+        }
         guard let lastLocation = locations.last else {
             NSLog("Error with Location Update: no last location found")
             return
         }
         let uncertainty = lastLocation.horizontalAccuracy
         var paramsDict = [String:Any]()
-        if (uncertainty < MAXIMUM_UNCERTAINTY_FOR_USE) {
+        let withinSpeedCap = lastLocation.speed <= SPEED_CAP_MPS
+        if (uncertainty < MAXIMUM_UNCERTAINTY_FOR_USE) && withinSpeedCap {
             let lat = lastLocation.coordinate.latitude
             let lng = lastLocation.coordinate.longitude
             KeyValueStore.putDouble(key: KeyValueStore.Location.latitude, value: lat)
@@ -220,11 +268,23 @@ class LocationManagerDelegate: NSObject, @preconcurrency CLLocationManagerDelega
             logger.debugLocationTracking(message: text)
             
             let paramsData = Params(paramsData: paramsDict)
-            
+
+            restoreOrgAccuracy()
+
             HttpClientApi.instance().makeAPICall(url: url, params:paramsData, method: .POST, success: { (data, response, error) in
             }, failure: { (_, response, _) in
                 NudgeGeo.logger.infoLocationTracking(message: "actionsByLocationAndDatetime failure \(String(describing: response?.statusCode))")
             })
+        } else if lastLocation.speed > SPEED_CAP_MPS {
+            logger.debugLocationTracking(message: "Skipping ABLAD: speed \(lastLocation.speed) m/s exceeds cap \(SPEED_CAP_MPS) m/s")
+            if !accuracyRaisedForSpeedGate {
+                accuracyRaisedForSpeedGate = true
+                locationManager.desiredAccuracy = kCLLocationAccuracyBest
+                logger.debugLocationTracking(message: "Speed gate active: raised accuracy to best until next ABLAD")
+            }
+            // Restart the countdown on every fast fix, so it only runs out after driving has stopped.
+            NSObject.cancelPreviousPerformRequests(withTarget: self, selector: #selector(restoreOrgAccuracy), object: nil)
+            perform(#selector(restoreOrgAccuracy), with: nil, afterDelay: SPEED_GATE_ACCURACY_TIMEOUT)
         }
     }
     

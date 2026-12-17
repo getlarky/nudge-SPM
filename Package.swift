@@ -7,7 +7,7 @@ import Foundation
 // The "Geo" trait compiles in location/geofencing (nudgeGeo). It's on by default so normal SPM
 // consumption matches CocoaPods/existing behavior. A client that needs a location-free build
 // disables default traits on its dependency:
-//     .package(url: "...", from: "4.2.3", traits: [])
+//     .package(url: "...", from: "4.2.4", traits: [])
 // When building this package directly (e.g. build_xcframework.sh), NUDGE_GEO_ENABLED=0 in the
 // environment turns the default off instead.
 let geoEnabledByDefault = ProcessInfo.processInfo.environment["NUDGE_GEO_ENABLED"] != "0"

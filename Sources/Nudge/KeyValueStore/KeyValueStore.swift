@@ -3,7 +3,7 @@ import UIKit
 
 public struct KeyValueStore {
     static let id = "id"
-    public static let nudgeLibraryVersion = "4.2.3"
+    public static let nudgeLibraryVersion = "4.2.4"
     public static let devicePlatform = "ios"
     public static let deviceManufacturer = "Apple"
     public static let apiKey = "apiKey"
@@ -29,7 +29,6 @@ public struct KeyValueStore {
     public static let orgDesiredAccuracy = "orgDesiredAccuracy"
     public static let orgDistanceFilter = "orgDistanceFilter"
     public static let orgAnalyticsApiKey = "orgAnalyticsApiKey"
-    public static let orgTokenDealerSecret = "orgTokenDealerSecret"
     public static let showLocationDialog = "showLocationDialog"
     public static let orgLocationDialogTitle = "orgLocationDialogTitle"
     public static let orgLocationDialogBody = "orgLocationDialogBody"

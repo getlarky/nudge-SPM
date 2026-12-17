@@ -128,6 +128,18 @@ public class NudgeGeo : NudgeBase, @unchecked Sendable {
         }
     }
     
+    // Applies an opt-out or opt-in to location tracking that is already set up in this session.
+    static func applyEnabledToLocation(_ isEnabled: Bool) {
+        DispatchQueue.main.async {
+            guard let locMgr = LocationManagerDelegate.current else { return }
+            if isEnabled {
+                locMgr.resumeIfAuthorized()
+            } else {
+                locMgr.stopMonitorinLocation()
+            }
+        }
+    }
+
     public static func setLocationPermissions(result: String){
         let userId = KeyValueStore.getString(key: KeyValueStore.userId)
         let deviceId = KeyValueStore.getString(key: KeyValueStore.deviceId)

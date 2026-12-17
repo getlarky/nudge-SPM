@@ -81,8 +81,6 @@ open class NudgeBase : NSObject, @unchecked Sendable {
         NudgeBase.logger.infoNudgeInit(message: "=======================NUDGESTANDARD=======================")
         _ = KeyValueStore.getString(key: KeyValueStore.deviceId)
                
-        KeyValueStore.putBoolean(key: KeyValueStore.isNudgeEnabled, value: true)
-                            
         let APNtoken = KeyValueStore.getString(key: KeyValueStore.APNtoken)
         print("APNToken: " + (APNtoken ?? "NULL") )
         if (APNtoken != nil) {
@@ -377,6 +375,9 @@ open class NudgeBase : NSObject, @unchecked Sendable {
     public class func setNudgeEnabled(isNudgeEnabled: Bool, success: @escaping @Sendable (Bool) -> Void,
                                  failure: @escaping (String) -> Void){
         KeyValueStore.putBoolean(key: KeyValueStore.isNudgeEnabled, value: isNudgeEnabled)
+        #if GEO_ENABLED
+        NudgeGeo.applyEnabledToLocation(isNudgeEnabled)
+        #endif
         
         let userId = KeyValueStore.getString(key: KeyValueStore.userId)
         let deviceId = KeyValueStore.getString(key: KeyValueStore.deviceId)

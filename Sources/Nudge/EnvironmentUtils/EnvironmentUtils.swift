@@ -20,7 +20,6 @@ public class EnvironmentUtils {
 
     public enum Service: String {
         case CORE = "core"
-        case TOKENDEALER = "tokendealer"
     }
     
     // default to production environment

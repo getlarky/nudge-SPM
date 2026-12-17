@@ -63,24 +63,10 @@ public struct Constants {
             static let desiredAccuracy = "desired_accuracy"
             static let distanceFilter = "distance_filter"
             static let analyticsApiKey = "analytics_api_key_ios"
-            static let tokenDealerSecret = "tokendealer_secret_ios"
             static let locationDialogTitle = "ios_location_dialog_title"
             static let locationDialogBody = "ios_location_dialog_body"
         }
     }
-    
-    // Tokendealer may be obsolete — commented out pending confirmation
-//    struct Tokendealer {
-//        //static let url = Config.tokendealerServerUrl
-//        static let url = EnvironmentUtils.getNudgeURL(service: EnvironmentUtils.Service.TOKENDEALER.rawValue)
-//        struct Endpoints {
-//            static let createToken = "token"
-//        }
-//        struct PostData {
-//            static let coreAudience = "CORE"
-//            static let accessToken = "access_token"
-//        }
-//    }
     
     struct Options {
         static let apiKey = "apiKey"
